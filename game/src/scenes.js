@@ -1,4 +1,4 @@
-// scenes.js — the six hand-painted pictures. Each scene paints itself twice:
+// scenes.js — the eight hand-painted pictures. Each scene paints itself twice:
 // once plain (left) and once with a set of difference ids switched on (right).
 // A difference is a small, fair, clickable change: a colour swapped, an object
 // gone, a light lit. Coordinates are panel-local (560 x 470).
@@ -631,6 +631,425 @@ function paintDesert(ctx, alt) {
   }
 }
 
+function reefFish(ctx, x, y, s, color, stripe) {
+  poly(ctx, [[x - 22 * s, y], [x - 38 * s, y - 14 * s], [x - 38 * s, y + 14 * s]], color);
+  ellipse(ctx, x, y, 26 * s, 15 * s, color);
+  if (stripe) {
+    ellipse(ctx, x - 4 * s, y, 6 * s, 14 * s, stripe);
+    ellipse(ctx, x + 12 * s, y, 5 * s, 12 * s, stripe);
+  }
+  poly(ctx, [[x - 2 * s, y - 13 * s], [x + 10 * s, y - 24 * s], [x + 14 * s, y - 10 * s]], color);
+  circle(ctx, x + 16 * s, y - 4 * s, 3.2 * s, '#12303f');
+  circle(ctx, x + 17 * s, y - 5 * s, 1.2 * s, '#ffffff');
+}
+
+function paintReef(ctx, alt) {
+  skyGradient(ctx, [[0, '#46c8dc'], [0.45, '#1593b8'], [1, '#0a4d68']]);
+  // sun rays slanting through the water
+  for (const [rx, rw] of [[60, 46], [190, 30], [330, 54], [470, 34]]) {
+    poly(ctx, [[rx, 0], [rx + rw, 0], [rx + rw - 90, 400], [rx - 90, 400]], 'rgba(255,255,220,0.10)');
+  }
+  const rnd = seeded(71);
+  for (let i = 0; i < 80; i++) {
+    circle(ctx, rnd() * PANEL_W, rnd() * 400, 0.8 + rnd() * 1.8, `rgba(255,255,255,${0.15 + rnd() * 0.4})`);
+  }
+  // distant reef silhouettes
+  ellipse(ctx, 30, 430, 150, 90, 'rgba(8,80,105,0.55)');
+  ellipse(ctx, 540, 420, 140, 100, 'rgba(8,80,105,0.55)');
+  // sandy floor
+  ellipse(ctx, 280, 535, 380, 125, '#f2d492');
+  ellipse(ctx, 280, 520, 330, 105, '#f7e0a8');
+  ctx.strokeStyle = 'rgba(190,150,80,0.45)';
+  ctx.lineWidth = 3;
+  for (const [sx, sy, sw] of [[70, 452, 110], [330, 462, 130], [150, 486, 160]]) {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(sx + sw / 2, sy - 12, sx + sw, sy);
+    ctx.stroke();
+  }
+  // seaweed strands
+  const seaweed = (x, h, color, sway) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, 452);
+    ctx.quadraticCurveTo(x + sway, 452 - h * 0.55, x - sway * 0.6, 452 - h);
+    ctx.stroke();
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x + 14, 452);
+    ctx.quadraticCurveTo(x + 14 - sway, 452 - h * 0.4, x + 20, 452 - h * 0.72);
+    ctx.stroke();
+  };
+  seaweed(26, 190, '#1e8a6e', 16);
+  seaweed(522, 215, '#177a63', -18);
+  seaweed(468, 120, '#25a37e', 12);
+  // jellyfish (diff: colour)
+  const jellyCol = alt.has('jelly') ? '#7b6fe0' : '#ef6f9c';
+  ctx.strokeStyle = jellyCol;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(105 + i * 11, 108);
+    ctx.quadraticCurveTo(105 + i * 15, 138, 105 + i * 9, 168);
+    ctx.stroke();
+  }
+  ellipse(ctx, 105, 95, 34, 26, jellyCol);
+  ellipse(ctx, 105, 104, 34, 12, jellyCol);
+  ellipse(ctx, 92, 84, 11, 7, 'rgba(255,255,255,0.5)', -0.4);
+  circle(ctx, 97, 96, 3, '#5b2a44');
+  circle(ctx, 113, 96, 3, '#5b2a44');
+  // yellow fish school (diff: one fish missing)
+  reefFish(ctx, 215, 58, 0.72, '#ffd166');
+  reefFish(ctx, 248, 96, 0.62, '#f4b942');
+  if (!alt.has('schoolfish')) reefFish(ctx, 285, 75, 0.78, '#ffd166');
+  reefFish(ctx, 322, 52, 0.58, '#ffe08a');
+  reefFish(ctx, 185, 98, 0.55, '#f4b942');
+  // sea turtle (diff: gold star appears on the shell)
+  ellipse(ctx, 368, 168, 26, 11, '#3e9a7a', 0.7);
+  ellipse(ctx, 452, 168, 26, 11, '#3e9a7a', -0.7);
+  ellipse(ctx, 410, 140, 58, 40, '#2d7a5f');
+  ellipse(ctx, 410, 140, 46, 30, '#57a773');
+  for (const [px, py] of [[388, 128], [410, 120], [432, 128], [396, 150], [424, 150]]) {
+    circle(ctx, px, py, 9, 'rgba(20,80,55,0.55)');
+  }
+  if (alt.has('turtlestar')) star(ctx, 410, 140, 17, '#ffd166');
+  circle(ctx, 474, 128, 17, '#57a773');
+  circle(ctx, 480, 124, 3, '#12303f');
+  ellipse(ctx, 478, 136, 7, 4, 'rgba(255,180,180,0.7)');
+  // seahorse (diff: gone) by the right seaweed
+  if (!alt.has('seahorse')) {
+    ctx.strokeStyle = '#f2a65a';
+    ctx.lineWidth = 13;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(505, 208);
+    ctx.quadraticCurveTo(522, 238, 505, 262);
+    ctx.quadraticCurveTo(492, 280, 506, 288);
+    ctx.stroke();
+    circle(ctx, 505, 202, 13, '#f2a65a');
+    poly(ctx, [[514, 198], [534, 204], [514, 210]], '#f2a65a');
+    poly(ctx, [[496, 192], [490, 174], [504, 186]], '#e4572e');
+    ellipse(ctx, 492, 234, 12, 7, 'rgba(255,220,160,0.85)', -0.7);
+    circle(ctx, 509, 200, 2.8, '#5b3a1a');
+    for (const ry of [222, 240, 256]) line(ctx, 498, ry, 514, ry + 3, 'rgba(160,90,30,0.6)', 3);
+  }
+  // angelfish centre stage (diff: colour)
+  const angelCol = alt.has('angel') ? '#ffb703' : '#4361ee';
+  poly(ctx, [[278, 300], [238, 262], [244, 338]], angelCol);
+  ellipse(ctx, 300, 300, 34, 42, angelCol);
+  ellipse(ctx, 292, 300, 8, 38, '#ffffff');
+  ellipse(ctx, 312, 300, 7, 34, '#ffd166');
+  poly(ctx, [[300, 262], [322, 238], [330, 268]], angelCol);
+  poly(ctx, [[300, 338], [322, 362], [330, 332]], angelCol);
+  circle(ctx, 320, 288, 4, '#12303f');
+  // bubble column (diff: gone)
+  if (!alt.has('bubbles')) {
+    for (const [bx, by, br] of [[430, 238, 9], [418, 262, 7], [440, 270, 11], [426, 292, 6], [446, 300, 7], [432, 318, 5]]) {
+      ring(ctx, bx, by, br, 'rgba(255,255,255,0.85)', 2.4);
+      circle(ctx, bx - br * 0.35, by - br * 0.35, br * 0.28, 'rgba(255,255,255,0.8)');
+    }
+  }
+  for (const [bx, by, br] of [[70, 210, 6], [84, 186, 4.5], [150, 240, 5]]) {
+    ring(ctx, bx, by, br, 'rgba(255,255,255,0.55)', 2);
+  }
+  // branching coral, left (diff: colour)
+  const coralCol = alt.has('coral') ? '#f4845f' : '#ef6f9c';
+  ctx.strokeStyle = coralCol;
+  ctx.lineCap = 'round';
+  const branch = (x, y, len, ang, w) => {
+    const ex = x + Math.cos(ang) * len;
+    const ey = y + Math.sin(ang) * len;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    circle(ctx, ex, ey, w * 0.62, coralCol);
+    return [ex, ey];
+  };
+  let tip = branch(75, 402, 58, -Math.PI / 2, 15);
+  branch(tip[0], tip[1], 44, -Math.PI / 2 - 0.55, 11);
+  branch(tip[0], tip[1], 48, -Math.PI / 2 + 0.5, 11);
+  branch(62, 368, 36, -Math.PI / 2 - 0.8, 9);
+  branch(90, 362, 38, -Math.PI / 2 + 0.85, 9);
+  ellipse(ctx, 75, 410, 42, 14, '#c65b7c');
+  // anemone + clownfish (diff: clownfish colour)
+  ellipse(ctx, 185, 402, 44, 17, '#9b5de5');
+  ctx.strokeStyle = '#c39bf0';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    const ax = 152 + i * 8.5;
+    ctx.beginPath();
+    ctx.moveTo(ax, 400);
+    ctx.quadraticCurveTo(ax - 5, 378, ax + (i % 2 ? 7 : -7), 364);
+    ctx.stroke();
+    circle(ctx, ax + (i % 2 ? 7 : -7), 362, 4.5, '#e3c8ff');
+  }
+  reefFish(ctx, 185, 335, 0.95, alt.has('clown') ? '#7b6fe0' : '#f4842e', '#ffffff');
+  // fan coral + tube sponges, right
+  ellipse(ctx, 498, 372, 40, 48, 'rgba(155,93,229,0.75)');
+  ctx.strokeStyle = 'rgba(90,50,160,0.6)';
+  ctx.lineWidth = 2.4;
+  for (let i = -3; i <= 3; i++) line(ctx, 498, 416, 498 + i * 13, 330 + Math.abs(i) * 7, 'rgba(90,50,160,0.6)', 2.4);
+  fillRR(ctx, 330, 382, 20, 44, 9, '#f2a65a');
+  fillRR(ctx, 356, 394, 16, 32, 8, '#e4572e');
+  ellipse(ctx, 340, 384, 10, 5, '#8a4b38');
+  // crab on the sand (diff: colour)
+  const crabCol = alt.has('crab') ? '#2a9d8f' : '#e63946';
+  ctx.strokeStyle = crabCol;
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(130 + s * 26, 442 + i * 4);
+      ctx.lineTo(130 + s * (44 + i * 5), 452 + i * 5);
+      ctx.stroke();
+    }
+    line(ctx, 130 + s * 24, 428, 130 + s * 40, 408, crabCol, 7);
+    circle(ctx, 130 + s * 46, 402, 13, crabCol);
+    poly(ctx, [[130 + s * 46, 402], [130 + s * 62, 392], [130 + s * 58, 410]], crabCol);
+  }
+  ellipse(ctx, 130, 435, 34, 20, crabCol);
+  line(ctx, 120, 420, 118, 406, crabCol, 4);
+  line(ctx, 140, 420, 142, 406, crabCol, 4);
+  circle(ctx, 118, 403, 6, '#ffffff');
+  circle(ctx, 142, 403, 6, '#ffffff');
+  circle(ctx, 118, 403, 2.8, '#12303f');
+  circle(ctx, 142, 403, 2.8, '#12303f');
+  // starfish (diff: colour)
+  star(ctx, 265, 430, 30, alt.has('starfish') ? '#9b5de5' : '#f4842e');
+  for (const [px, py] of [[265, 430], [252, 440], [278, 440], [265, 414]]) {
+    circle(ctx, px, py, 3.4, 'rgba(255,255,255,0.75)');
+  }
+  // shells + pearl oyster deco
+  ellipse(ctx, 205, 452, 17, 10, '#f7c8d8');
+  ellipse(ctx, 322, 450, 20, 11, '#e8b4c8');
+  circle(ctx, 322, 442, 7, '#ffffff');
+  // treasure chest (diff: lid opens, gold glows)
+  if (alt.has('chest')) {
+    circle(ctx, 395, 398, 40, 'rgba(255,209,102,0.35)');
+    poly(ctx, [[352, 410], [438, 410], [452, 366], [366, 366]], '#8a5a3b');
+    for (const [gx, gy] of [[368, 404], [392, 396], [416, 404], [380, 390], [404, 388]]) {
+      circle(ctx, gx, gy, 10, '#ffd166');
+      circle(ctx, gx, gy, 6, '#ffb703');
+    }
+  } else {
+    ctx.fillStyle = '#8a5a3b';
+    ctx.beginPath();
+    ctx.ellipse(395, 410, 44, 24, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    fillRR(ctx, 351, 404, 88, 10, 4, '#6b4a35');
+  }
+  fillRR(ctx, 351, 410, 88, 40, 6, '#a9714b');
+  fillRR(ctx, 351, 424, 88, 8, 3, '#6b4a35');
+  fillRR(ctx, 388, 386, 14, 64, 4, '#5b3a29');
+  circle(ctx, 395, 424, 9, '#ffd166');
+  circle(ctx, 395, 424, 4, '#8a5a2b');
+}
+
+function paintObservatory(ctx, alt) {
+  skyGradient(ctx, [[0, '#0d1233'], [0.55, '#1d2a5e'], [1, '#2c3e70']]);
+  const rnd = seeded(97);
+  for (let i = 0; i < 130; i++) {
+    circle(ctx, rnd() * PANEL_W, rnd() * 300, 0.7 + rnd() * 1.7, `rgba(255,255,255,${0.3 + rnd() * 0.65})`);
+  }
+  // milky way band
+  for (let i = 0; i < 46; i++) {
+    const t = i / 45;
+    const mx = 40 + t * 430;
+    const my = 250 - t * 190 + (rnd() - 0.5) * 44;
+    circle(ctx, mx, my, 5 + rnd() * 13, 'rgba(190,205,255,0.10)');
+  }
+  // aurora ribbons (diff: main ribbon turns rose)
+  const ribbon = (yBase, color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-10, yBase + 26);
+    ctx.quadraticCurveTo(150, yBase - 34, 300, yBase + 8);
+    ctx.quadraticCurveTo(430, yBase + 40, 570, yBase - 16);
+    ctx.stroke();
+  };
+  ribbon(96, alt.has('aurora') ? 'rgba(239,111,156,0.34)' : 'rgba(80,230,170,0.34)', 34);
+  ribbon(70, alt.has('aurora') ? 'rgba(255,150,120,0.55)' : 'rgba(110,255,200,0.55)', 17);
+  ribbon(126, 'rgba(140,120,255,0.30)', 22);
+  // shooting star (diff: appears)
+  if (alt.has('shooting')) {
+    line(ctx, 52, 112, 92, 138, 'rgba(255,255,255,0.85)', 3.4);
+    line(ctx, 62, 106, 94, 130, 'rgba(180,210,255,0.5)', 2.2);
+    star(ctx, 95, 140, 11, '#ffffff');
+  }
+  // constellation (diff: its brightest star is gone)
+  const cons = [[208, 186], [255, 155], [302, 188], [342, 162]];
+  ctx.strokeStyle = 'rgba(180,205,255,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  cons.forEach(([cx, cy], i) => (i === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy)));
+  ctx.stroke();
+  cons.forEach(([cx, cy], i) => {
+    if (i === 1 && alt.has('constellation')) return;
+    star(ctx, cx, cy, i === 1 ? 12 : 8, i === 1 ? '#ffe66d' : '#dbe7ff');
+  });
+  // Saturn (diff: its ring is gone)
+  if (!alt.has('saturn')) {
+    ctx.strokeStyle = 'rgba(255,220,160,0.9)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(360, 95, 40, 12, -0.32, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  circle(ctx, 360, 95, 22, '#f2c879');
+  ellipse(ctx, 360, 88, 21, 6, '#e0a95e');
+  ellipse(ctx, 360, 102, 20, 5, '#d99a4e');
+  if (!alt.has('saturn')) {
+    ctx.strokeStyle = 'rgba(255,230,180,0.95)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(360, 95, 40, 12, -0.32, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  // moon (diff: wanes to a crescent)
+  circle(ctx, 485, 70, 31, '#f7ead1');
+  circle(ctx, 474, 60, 6, 'rgba(190,170,140,0.5)');
+  circle(ctx, 496, 82, 5, 'rgba(190,170,140,0.5)');
+  circle(ctx, 488, 56, 4, 'rgba(190,170,140,0.45)');
+  if (alt.has('moon')) circle(ctx, 500, 60, 27, '#141b45');
+  // snowy mountains + forest silhouette
+  poly(ctx, [[0, 330], [110, 238], [220, 330]], '#33477e');
+  poly(ctx, [[82, 264], [110, 238], [138, 264], [122, 258], [110, 270], [98, 258]], '#eaf4fb');
+  poly(ctx, [[380, 330], [480, 246], [560, 330]], '#2b3d6e');
+  poly(ctx, [[454, 270], [480, 246], [506, 270], [492, 264], [480, 276], [468, 264]], '#eaf4fb');
+  for (const [px, ps] of [[196, 0.8], [232, 1], [520, 0.85]]) {
+    pine(ctx, px, 356, ps, '#3a2c22', '#1e4d3a', '#dceefb');
+  }
+  // frozen lake foreground
+  ctx.fillStyle = '#a8cdea';
+  ctx.fillRect(0, 414, PANEL_W, 56);
+  ellipse(ctx, 280, 414, 330, 20, '#c4e2f5');
+  for (const [lx, ly, lw] of [[70, 438, 70], [250, 452, 110], [420, 440, 90], [150, 460, 60]]) {
+    line(ctx, lx, ly, lx + lw, ly, 'rgba(255,255,255,0.65)', 3);
+  }
+  line(ctx, 330, 424, 372, 442, 'rgba(90,140,190,0.55)', 2.4);
+  line(ctx, 372, 442, 360, 458, 'rgba(90,140,190,0.55)', 2.4);
+  // left pine + owl (diff: owl gone)
+  pine(ctx, 44, 404, 1.65, '#4a3226', '#1e5a40', '#eaf4fb');
+  line(ctx, 44, 252, 84, 242, '#4a3226', 7);
+  if (!alt.has('owl')) {
+    ellipse(ctx, 62, 238, 15, 19, '#a9714b');
+    ellipse(ctx, 62, 244, 9, 12, '#e8cba0');
+    circle(ctx, 56, 230, 6.5, '#ffffff');
+    circle(ctx, 68, 230, 6.5, '#ffffff');
+    circle(ctx, 56, 230, 3, '#22223b');
+    circle(ctx, 68, 230, 3, '#22223b');
+    poly(ctx, [[58, 236], [66, 236], [62, 242]], '#f2a65a');
+    poly(ctx, [[50, 224], [52, 212], [58, 222]], '#a9714b');
+    poly(ctx, [[66, 222], [72, 212], [74, 224]], '#a9714b');
+  }
+  // cabin (diff: window goes dark)
+  fillRR(ctx, 62, 316, 116, 82, 6, '#7a4a32');
+  for (let i = 0; i < 4; i++) line(ctx, 62, 336 + i * 18, 178, 336 + i * 18, 'rgba(0,0,0,0.22)', 3);
+  poly(ctx, [[50, 320], [190, 320], [120, 268]], '#5b2a30');
+  poly(ctx, [[50, 320], [190, 320], [120, 268]], 'rgba(255,255,255,0)');
+  poly(ctx, [[92, 290], [120, 268], [148, 290], [132, 284], [120, 294], [108, 284]], '#ffffff');
+  fillRR(ctx, 146, 278, 18, 34, 3, '#8a5a3b');
+  circle(ctx, 155, 264, 8, 'rgba(255,255,255,0.7)');
+  circle(ctx, 164, 248, 11, 'rgba(255,255,255,0.5)');
+  fillRR(ctx, 88, 322, 44, 36, 5, alt.has('cabinwindow') ? '#2c3a55' : '#ffd166');
+  line(ctx, 110, 322, 110, 358, '#5b3a29', 4);
+  line(ctx, 88, 340, 132, 340, '#5b3a29', 4);
+  if (!alt.has('cabinwindow')) circle(ctx, 110, 340, 34, 'rgba(255,209,102,0.22)');
+  fillRR(ctx, 142, 344, 28, 54, 10, '#4a3226');
+  circle(ctx, 164, 372, 3, '#ffd166');
+  // observatory: base, dome, slit, telescope (diff: telescope swings east)
+  fillRR(ctx, 280, 306, 182, 108, 8, '#8d99b8');
+  fillRR(ctx, 280, 306, 182, 16, 8, '#6e7ca3');
+  for (let i = 0; i < 3; i++) line(ctx, 280, 340 + i * 24, 462, 340 + i * 24, 'rgba(40,50,90,0.25)', 3);
+  ctx.fillStyle = '#dfe7f5';
+  ctx.beginPath();
+  ctx.arc(371, 308, 96, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90,110,160,0.5)';
+  ctx.lineWidth = 3;
+  for (const a of [0.25, 0.5, 0.75]) {
+    ctx.beginPath();
+    ctx.arc(371, 308, 96 * a + 20, Math.PI, Math.PI * 2);
+    ctx.stroke();
+  }
+  poly(ctx, [[356, 308], [386, 308], [380, 214], [362, 214]], '#141b45');
+  const dir = alt.has('telescope') ? 1 : -1;
+  const tipX = 371 + dir * 78;
+  const tipY = 196;
+  ctx.strokeStyle = '#e8b84b';
+  ctx.lineWidth = 21;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(371, 272);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+  ctx.strokeStyle = '#c98d2e';
+  ctx.lineWidth = 23;
+  ctx.beginPath();
+  ctx.moveTo(tipX - dir * 16, tipY + 15);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+  circle(ctx, tipX, tipY, 10, '#9fd8ff');
+  line(ctx, 371, 272, 348, 306, '#4a5578', 7);
+  line(ctx, 371, 272, 394, 306, '#4a5578', 7);
+  circle(ctx, 371, 272, 11, '#4a5578');
+  // round window on the base (diff: light goes out)
+  circle(ctx, 320, 362, 19, alt.has('domewindow') ? '#2c3a55' : '#ffe66d');
+  ring(ctx, 320, 362, 19, '#4a5578', 5);
+  line(ctx, 320, 343, 320, 381, '#4a5578', 3.4);
+  if (!alt.has('domewindow')) circle(ctx, 320, 362, 32, 'rgba(255,230,109,0.20)');
+  fillRR(ctx, 392, 348, 40, 66, 16, '#4a5578');
+  circle(ctx, 424, 384, 3.4, '#ffd166');
+  star(ctx, 412, 336, 9, '#ffd166');
+  // decorated pine, right (diff: fairy lights appear)
+  pine(ctx, 502, 420, 1.45, '#4a3226', '#1e5a40', '#eaf4fb');
+  if (alt.has('pinelights')) {
+    const cols = ['#ffd166', '#ef6f9c', '#7bf1a8', '#6ec6ff', '#ffb703'];
+    const spots = [[502, 300], [484, 330], [520, 330], [476, 362], [502, 356], [528, 362], [490, 390], [516, 390]];
+    spots.forEach(([lx, ly], i) => {
+      circle(ctx, lx, ly, 10, 'rgba(255,220,140,0.25)');
+      circle(ctx, lx, ly, 5, cols[i % cols.length]);
+    });
+    star(ctx, 502, 282, 12, '#ffe66d');
+  }
+  // fox on the ice (diff: gone, paw prints remain)
+  for (const [fx, fy] of [[128, 452], [146, 458], [210, 456], [228, 450]]) {
+    ellipse(ctx, fx, fy, 6, 3.4, 'rgba(90,140,190,0.5)');
+  }
+  if (!alt.has('fox')) {
+    ellipse(ctx, 180, 432, 34, 17, '#e4572e');
+    ellipse(ctx, 138, 428, 24, 12, '#e4572e', -0.35);
+    ellipse(ctx, 120, 420, 11, 8, '#ffffff', -0.35);
+    circle(ctx, 216, 420, 15, '#e4572e');
+    poly(ctx, [[206, 410], [208, 394], [216, 406]], '#e4572e');
+    poly(ctx, [[220, 406], [228, 394], [230, 410]], '#e4572e');
+    poly(ctx, [[226, 424], [242, 430], [226, 436]], '#ffffff');
+    circle(ctx, 240, 430, 3.4, '#22223b');
+    circle(ctx, 218, 418, 2.8, '#22223b');
+    for (const lx of [158, 172, 196, 208]) line(ctx, lx, 444, lx, 458, '#c7431f', 6);
+  }
+  // path lantern (diff: colour) + a deco lantern
+  const pathLantern = (x, y, color) => {
+    line(ctx, x, y + 26, x, y - 16, '#33415e', 6);
+    circle(ctx, x, y - 24, 22, 'rgba(255,205,110,0.20)');
+    fillRR(ctx, x - 11, y - 38, 22, 28, 6, color);
+    poly(ctx, [[x - 15, y - 38], [x + 15, y - 38], [x, y - 52]], '#33415e');
+    circle(ctx, x, y - 24, 5, '#fff3c4');
+  };
+  pathLantern(300, 432, alt.has('lantern') ? '#4361ee' : '#f4845f');
+  pathLantern(452, 438, '#f4845f');
+}
+
 export const SCENES = [
   {
     id: 'harbor', name: 'Harbor Dawn', sub: 'Level 1 · warm-up waters', time: 95,
@@ -698,7 +1117,7 @@ export const SCENES = [
     ],
   },
   {
-    id: 'desert', name: 'Desert Oasis', sub: 'Level 6 · the final mirage', time: 120,
+    id: 'desert', name: 'Desert Oasis', sub: 'Level 6 · mirage country', time: 120,
     paint: paintDesert,
     diffs: [
       { id: 'coconuts', x: 186, y: 294, r: 32, label: 'a coconut dropped' },
@@ -711,6 +1130,41 @@ export const SCENES = [
       { id: 'rug', x: 300, y: 446, r: 36, label: 'the rug changed colour' },
       { id: 'cloud', x: 478, y: 92, r: 32, label: 'a cloud drifted away' },
       { id: 'bird', x: 440, y: 96, r: 28, label: 'a second bird arrived' },
+    ],
+  },
+  {
+    id: 'reef', name: 'Coral Reef', sub: 'Level 7 · under the waves', time: 125,
+    paint: paintReef,
+    diffs: [
+      { id: 'jelly', x: 105, y: 95, r: 32, label: 'the jellyfish changed colour' },
+      { id: 'schoolfish', x: 285, y: 75, r: 30, label: 'a yellow fish left the school' },
+      { id: 'turtlestar', x: 410, y: 140, r: 36, label: 'a gold star appeared on the turtle' },
+      { id: 'seahorse', x: 505, y: 235, r: 30, label: 'the seahorse drifted away' },
+      { id: 'coral', x: 75, y: 320, r: 36, label: 'the branching coral changed colour' },
+      { id: 'clown', x: 185, y: 335, r: 32, label: 'the clownfish changed colour' },
+      { id: 'angel', x: 300, y: 300, r: 36, label: 'the angelfish turned gold' },
+      { id: 'bubbles', x: 430, y: 270, r: 30, label: 'the bubble column vanished' },
+      { id: 'crab', x: 130, y: 435, r: 34, label: 'the crab changed colour' },
+      { id: 'starfish', x: 265, y: 430, r: 32, label: 'the starfish turned purple' },
+      { id: 'chest', x: 395, y: 415, r: 38, label: 'the treasure chest opened' },
+    ],
+  },
+  {
+    id: 'observatory', name: 'Starlight Observatory', sub: 'Level 8 · the final frontier', time: 135,
+    paint: paintObservatory,
+    diffs: [
+      { id: 'aurora', x: 180, y: 70, r: 38, label: 'the aurora turned rose' },
+      { id: 'moon', x: 485, y: 70, r: 34, label: 'the moon waned to a crescent' },
+      { id: 'saturn', x: 360, y: 95, r: 34, label: 'Saturn lost its ring' },
+      { id: 'shooting', x: 95, y: 140, r: 32, label: 'a shooting star streaked by' },
+      { id: 'constellation', x: 255, y: 155, r: 30, label: 'the brightest constellation star is gone' },
+      { id: 'telescope', x: 371, y: 222, r: 42, label: 'the telescope swung east' },
+      { id: 'owl', x: 62, y: 238, r: 30, label: 'the owl flew off its branch' },
+      { id: 'cabinwindow', x: 110, y: 340, r: 32, label: 'the cabin window went dark' },
+      { id: 'domewindow', x: 320, y: 362, r: 32, label: 'the observatory window went dark' },
+      { id: 'pinelights', x: 502, y: 340, r: 38, label: 'fairy lights appeared on the pine' },
+      { id: 'fox', x: 180, y: 432, r: 36, label: 'the fox padded away' },
+      { id: 'lantern', x: 300, y: 408, r: 30, label: 'the path lantern turned blue' },
     ],
   },
 ];

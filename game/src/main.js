@@ -1,7 +1,8 @@
 // main.js — Twinlight, a spot-the-difference campaign.
 // Two near-identical pictures side by side; click every difference before
-// the clock runs out. Six scenes, rising difference counts, combo scoring,
-// hints, miss penalties, keyboard magnifier and touch support.
+// the clock runs out. Eight scenes, rising difference counts, three
+// difficulty modes, decaying combos, a real hover magnifier, hints, miss
+// penalties, keyboard play and touch support.
 
 import { SCENES } from './scenes.js';
 import { PANEL_W, PANEL_H, rr, fillRR, circle, ellipse, ring, line, star, text, seeded } from './paint.js';
@@ -15,6 +16,17 @@ const RIGHT = { x: 684, y: 118 };
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
+
+export const MODES = {
+  cozy: { label: 'Cozy', timeMul: 1.5, missPenalty: 3, scoreMul: 0.8 },
+  classic: { label: 'Classic', timeMul: 1, missPenalty: 5, scoreMul: 1 },
+  expert: { label: 'Expert', timeMul: 0.75, missPenalty: 8, scoreMul: 1.5 },
+};
+const COMBO_WINDOW_MS = 8000;
+
+function loadStars() {
+  try { return JSON.parse(localStorage.getItem('twinlight-stars') || '{}'); } catch { return {}; }
+}
 
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
@@ -45,7 +57,17 @@ const game = {
   clearInfo: null,
   best: Number(localStorage.getItem('twinlight-best') || 0),
   startedAt: 0,
+  difficulty: MODES[localStorage.getItem('twinlight-mode')] ? localStorage.getItem('twinlight-mode') : 'classic',
+  levelDuration: 1,
+  comboDeadline: 0,
+  magnifier: localStorage.getItem('twinlight-zoom') !== 'off',
+  pointerType: 'mouse',
+  starsByLevel: loadStars(),
 };
+
+function mode() {
+  return MODES[game.difficulty];
+}
 
 function scene() {
   return SCENES[game.levelIndex];
@@ -76,10 +98,12 @@ export function startLevel(index, keepScore) {
   game.mode = 'play';
   if (!keepScore) game.score = 0;
   game.levelStartScore = game.score;
-  game.timeLeft = scene().time;
+  game.levelDuration = Math.round(scene().time * mode().timeMul);
+  game.timeLeft = game.levelDuration;
+  game.comboDeadline = 0;
   game.lastTickSecond = -1;
   game.startedAt = performance.now();
-  say(`${scene().name} — find ${scene().diffs.length} differences!`, 3.6);
+  say(`${scene().name} · ${scene().sub.split('· ')[1] || ''} — find ${scene().diffs.length} differences!`, 3.6);
 }
 
 function burst(x, y, color) {
@@ -114,7 +138,8 @@ function guess(panelX, panelY, screenX, screenY) {
   if (d) {
     game.found.add(d.id);
     game.combo += 1;
-    const points = 100 + (game.combo - 1) * 25;
+    game.comboDeadline = performance.now() + COMBO_WINDOW_MS;
+    const points = Math.round((100 + (game.combo - 1) * 25) * mode().scoreMul);
     game.score += points;
     if (game.hintId === d.id) game.hintId = null;
     burst(screenX, screenY, '#7bf1a8');
@@ -127,23 +152,30 @@ function guess(panelX, panelY, screenX, screenY) {
     if (left === 0) levelClear();
   } else {
     game.combo = 0;
+    game.comboDeadline = 0;
     game.mistakes += 1;
-    game.timeLeft = Math.max(0, game.timeLeft - 5);
+    const penalty = mode().missPenalty;
+    game.timeLeft = Math.max(0, game.timeLeft - penalty);
     game.shakeUntil = performance.now() + 320;
     game.misses.push({ x: screenX, y: screenY, age: 0 });
-    floater(screenX, screenY - 22, '-5s', '#ff7b7b');
+    floater(screenX, screenY - 22, `-${penalty}s`, '#ff7b7b');
     sfxMiss();
-    say('Not a difference — minus five seconds.');
+    say(`Not a difference — minus ${penalty} seconds.`);
     if (game.timeLeft <= 0) gameOver();
   }
 }
 
 function levelClear() {
-  const timeBonus = Math.round(game.timeLeft) * 10;
-  game.score += timeBonus;
-  const stars = game.mistakes === 0 && game.hintsUsed === 0 ? 3
+  const timeBonus = Math.round(Math.round(game.timeLeft) * 10 * mode().scoreMul);
+  const perfectBonus = game.mistakes === 0 && game.hintsUsed === 0 ? 300 : 0;
+  game.score += timeBonus + perfectBonus;
+  const stars = perfectBonus ? 3
     : game.mistakes <= 2 && game.hintsUsed <= 1 ? 2 : 1;
-  game.clearInfo = { timeBonus, stars, gained: game.score - game.levelStartScore };
+  if ((game.starsByLevel[scene().id] || 0) < stars) {
+    game.starsByLevel[scene().id] = stars;
+    localStorage.setItem('twinlight-stars', JSON.stringify(game.starsByLevel));
+  }
+  game.clearInfo = { timeBonus, perfectBonus, stars, gained: game.score - game.levelStartScore };
   game.mode = game.levelIndex === SCENES.length - 1 ? 'win' : 'clear';
   if (game.score > game.best) {
     game.best = game.score;
@@ -186,28 +218,44 @@ function button(id, x, y, w, h, label, opts = {}) {
   buttons.push({ id, x, y, w, h, label, ...opts });
   const hovered = game.hover && game.hover.x >= x && game.hover.x <= x + w
     && game.hover.y >= y && game.hover.y <= y + h;
-  fillRR(ctx, x, y, w, h, 14, opts.primary ? (hovered ? '#ffb703' : '#f59e0b')
+  fillRR(ctx, x, y, w, h, 14, opts.primary || opts.selected ? (hovered ? '#ffb703' : '#f59e0b')
     : hovered ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.12)');
-  ctx.strokeStyle = opts.primary ? 'rgba(255,220,150,0.9)' : 'rgba(255,255,255,0.35)';
+  ctx.strokeStyle = opts.primary || opts.selected ? 'rgba(255,220,150,0.95)' : 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 2;
   rr(ctx, x, y, w, h, 14);
   ctx.stroke();
-  text(ctx, label, x + w / 2, y + h / 2 + 1, opts.size || 21,
-    opts.primary ? '#3d2b1f' : '#ffffff');
+  text(ctx, label, x + w / 2, y + h / 2 + 1 + (opts.labelDy || 0), opts.size || 21,
+    opts.primary || opts.selected ? '#3d2b1f' : '#ffffff');
+}
+
+function restartLevel() {
+  const keep = game.levelStartScore;
+  startLevel(game.levelIndex, false);
+  game.score = keep;
+  game.levelStartScore = keep;
 }
 
 function pressButton(id) {
   sfxClick();
   if (id === 'start') startLevel(0, false);
+  else if (id.startsWith('mode-')) {
+    game.difficulty = id.slice(5);
+    localStorage.setItem('twinlight-mode', game.difficulty);
+    announce(`${mode().label} mode selected.`);
+  }
   else if (id.startsWith('level-')) startLevel(Number(id.slice(6)), false);
   else if (id === 'next') startLevel(game.levelIndex + 1, true);
-  else if (id === 'retry') startLevel(game.levelIndex, true);
+  else if (id === 'retry') restartLevel();
   else if (id === 'again') startLevel(0, false);
   else if (id === 'title') { game.mode = 'title'; game.paused = false; }
   else if (id === 'hint') useHint();
   else if (id === 'pause') game.paused = !game.paused;
   else if (id === 'resume') game.paused = false;
-  else if (id === 'restart') startLevel(game.levelIndex, true);
+  else if (id === 'restart') restartLevel();
+  else if (id === 'zoom') {
+    game.magnifier = !game.magnifier;
+    localStorage.setItem('twinlight-zoom', game.magnifier ? 'on' : 'off');
+  }
   else if (id === 'mute') setMuted(!isMuted());
 }
 
@@ -274,7 +322,7 @@ function drawPanel(origin, alt, tag, now) {
 
 function drawHud(now) {
   text(ctx, 'TWINLIGHT', 40, 34, 30, '#ffd166', 'left', 900);
-  text(ctx, `${scene().name} · ${scene().sub}`, 40, 66, 19, 'rgba(255,255,255,0.78)', 'left', 600);
+  text(ctx, `${scene().name} · Level ${game.levelIndex + 1} · ${mode().label}`, 40, 66, 19, 'rgba(255,255,255,0.78)', 'left', 600);
   // remaining counter, centre — the number the whole game hangs on
   const total = scene().diffs.length;
   const left = total - game.found.size;
@@ -284,24 +332,28 @@ function drawHud(now) {
   rr(ctx, W / 2 - 190, 14, 380, 62, 31);
   ctx.stroke();
   const pipStep = Math.min(30, 230 / total);
+  const pipR = Math.min(11, pipStep / 2 - 1.5);
   for (let i = 0; i < total; i++) {
     const px = W / 2 - 158 + i * pipStep;
     if (i < game.found.size) {
-      circle(ctx, px, 45, 11, '#2ee66b');
-      text(ctx, '✓', px, 46, 14, '#ffffff');
+      circle(ctx, px, 45, pipR, '#2ee66b');
+      text(ctx, '✓', px, 46, pipR + 3, '#ffffff');
     } else {
-      ring(ctx, px, 45, 11, 'rgba(255,255,255,0.65)', 3);
+      ring(ctx, px, 45, pipR, 'rgba(255,255,255,0.65)', 3);
     }
   }
   text(ctx, left === 1 ? '1 LEFT' : `${left} LEFT`, W / 2 + 118, 46, 30, '#ffffff', 'center', 900);
   text(ctx, `SCORE ${game.score}`, W - 40, 34, 26, '#ffffff', 'right', 900);
   if (game.combo >= 2) {
-    text(ctx, `COMBO ×${game.combo}`, W - 40, 66, 20, '#7bf1a8', 'right', 800);
+    text(ctx, `COMBO ×${game.combo}`, W - 40, 62, 20, '#7bf1a8', 'right', 800);
+    const remain = Math.max(0, Math.min(1, (game.comboDeadline - now) / COMBO_WINDOW_MS));
+    fillRR(ctx, W - 180, 76, 140, 8, 4, 'rgba(255,255,255,0.18)');
+    fillRR(ctx, W - 180, 76, 140 * remain, 8, 4, remain > 0.35 ? '#7bf1a8' : '#ff8a80');
   } else {
     text(ctx, game.best ? `BEST ${game.best}` : 'find them all!', W - 40, 66, 18, 'rgba(255,255,255,0.6)', 'right', 600);
   }
   // timer bar
-  const frac = Math.max(0, game.timeLeft / scene().time);
+  const frac = Math.max(0, game.timeLeft / game.levelDuration);
   fillRR(ctx, 36, 92, W - 72, 14, 7, 'rgba(255,255,255,0.14)');
   const urgent = game.timeLeft <= 10 && game.mode === 'play';
   fillRR(ctx, 36, 92, (W - 72) * frac, 14, 7,
@@ -313,13 +365,14 @@ function drawBottomBar(now) {
   if (game.message && now < game.messageUntil) {
     text(ctx, game.message, 40, 652, 22, '#ffe9b8', 'left', 700);
   } else {
-    text(ctx, 'Click a difference on either picture · H hint · P pause · arrows + Enter also work',
+    text(ctx, 'Click a difference · H hint · Z zoom lens · P pause · arrows + Enter',
       40, 652, 18, 'rgba(255,255,255,0.55)', 'left', 600);
   }
-  button('hint', 716, 624, 150, 54, `💡 Hint ×${game.hintsLeft}`);
-  button('pause', 880, 624, 118, 54, game.paused ? '▶ Resume' : '❚❚ Pause');
-  button('restart', 1012, 624, 118, 54, '↺ Restart');
-  button('mute', 1144, 624, 100, 54, isMuted() ? '🔇 Off' : '🔊 On');
+  button('hint', 636, 624, 126, 54, `💡 Hint ×${game.hintsLeft}`, { size: 19 });
+  button('zoom', 770, 624, 118, 54, game.magnifier ? '🔍 1.8×' : '🔍 Off', { size: 19 });
+  button('pause', 896, 624, 118, 54, game.paused ? '▶ Resume' : '❚❚ Pause', { size: 19 });
+  button('restart', 1022, 624, 118, 54, '↺ Restart', { size: 19 });
+  button('mute', 1148, 624, 96, 54, isMuted() ? '🔇 Off' : '🔊 On', { size: 19 });
 }
 
 function overlayPanel(w, h) {
@@ -340,31 +393,51 @@ function overlayPanel(w, h) {
 }
 
 function drawTitle(now) {
-  const { x, y } = overlayPanel(760, 520);
-  text(ctx, 'TWINLIGHT', W / 2, y + 74, 72, '#ffd166', 'center', 900);
-  text(ctx, 'S P O T   T H E   D I F F E R E N C E', W / 2, y + 128, 25, '#ffffff', 'center', 800);
-  text(ctx, 'Two pictures, almost twins. Click every difference before time runs out —', W / 2, y + 176, 21, 'rgba(255,255,255,0.85)', 'center', 600);
-  text(ctx, 'a wrong click costs 5 seconds, a hint costs 150 points, combos pay extra.', W / 2, y + 206, 21, 'rgba(255,255,255,0.85)', 'center', 600);
-  const names = SCENES.map((s) => `${s.name} · ${s.diffs.length}`).join('   ');
-  text(ctx, names, W / 2, y + 252, 16, '#7bf1a8', 'center', 700);
-  button('start', W / 2 - 170, y + 288, 340, 68, '▶  START CAMPAIGN', { primary: true, size: 27 });
-  text(ctx, 'or jump into a scene:', W / 2, y + 392, 18, 'rgba(255,255,255,0.65)', 'center', 600);
-  SCENES.forEach((s, i) => {
-    button(`level-${i}`, x + 56 + i * 112, y + 416, 100, 56, `${i + 1}`, { size: 26 });
+  const { x, y } = overlayPanel(820, 592);
+  text(ctx, 'TWINLIGHT', W / 2, y + 62, 68, '#ffd166', 'center', 900);
+  text(ctx, 'S P O T   T H E   D I F F E R E N C E', W / 2, y + 112, 24, '#ffffff', 'center', 800);
+  text(ctx, 'Two pictures, almost twins. Click every difference before time runs out —', W / 2, y + 152, 20, 'rgba(255,255,255,0.85)', 'center', 600);
+  text(ctx, 'hover for the 1.8× zoom lens, chain combos before they fade, clear a scene', W / 2, y + 180, 20, 'rgba(255,255,255,0.85)', 'center', 600);
+  text(ctx, 'perfectly for +300. Eight scenes, 5 to 12 differences each.', W / 2, y + 208, 20, 'rgba(255,255,255,0.85)', 'center', 600);
+  const row1 = SCENES.slice(0, 4).map((sc) => `${sc.name} · ${sc.diffs.length}`).join('    ');
+  const row2 = SCENES.slice(4).map((sc) => `${sc.name} · ${sc.diffs.length}`).join('    ');
+  text(ctx, row1, W / 2, y + 244, 16, '#7bf1a8', 'center', 700);
+  text(ctx, row2, W / 2, y + 268, 16, '#7bf1a8', 'center', 700);
+  // difficulty selector
+  const modeInfo = {
+    cozy: 'Cozy · 1.5× time · −3s · 0.8× pts',
+    classic: 'Classic · −5s · 1× pts',
+    expert: 'Expert · 0.75× time · −8s · 1.5× pts',
+  };
+  Object.keys(MODES).forEach((key, i) => {
+    button(`mode-${key}`, x + 36 + i * 252, y + 292, 244, 46, modeInfo[key],
+      { size: 14, selected: game.difficulty === key });
   });
-  if (game.best) text(ctx, `Best campaign score: ${game.best}`, W / 2, y + 502, 18, '#ffd166', 'center', 700);
+  button('start', W / 2 - 170, y + 356, 340, 64, '▶  START CAMPAIGN', { primary: true, size: 27 });
+  text(ctx, 'or jump into a scene:', W / 2, y + 448, 18, 'rgba(255,255,255,0.65)', 'center', 600);
+  SCENES.forEach((sc, i) => {
+    const bx = x + 46 + i * 93;
+    const by = y + 468;
+    button(`level-${i}`, bx, by, 85, 60, `${i + 1}`, { size: 25, labelDy: -9 });
+    const earned = game.starsByLevel[sc.id] || 0;
+    for (let k = 0; k < 3; k++) {
+      star(ctx, bx + 24 + k * 19, by + 45, 8, k < earned ? '#ffd166' : 'rgba(255,255,255,0.22)');
+    }
+  });
+  if (game.best) text(ctx, `Best campaign score: ${game.best}`, W / 2, y + 556, 18, '#ffd166', 'center', 700);
   void now;
 }
 
 function drawClear() {
-  const info = game.clearInfo || { stars: 1, timeBonus: 0, gained: 0 };
+  const info = game.clearInfo || { stars: 1, timeBonus: 0, perfectBonus: 0, gained: 0 };
   const { y } = overlayPanel(640, 460);
   text(ctx, `${scene().name} cleared!`, W / 2, y + 66, 44, '#ffd166', 'center', 900);
   for (let i = 0; i < 3; i++) {
     star(ctx, W / 2 - 84 + i * 84, y + 140, 36, i < info.stars ? '#ffd166' : 'rgba(255,255,255,0.18)');
   }
   text(ctx, `Differences found   ${scene().diffs.length} / ${scene().diffs.length}`, W / 2, y + 212, 23, '#ffffff', 'center', 700);
-  text(ctx, `Time bonus   +${info.timeBonus}      Mistakes   ${game.mistakes}      Hints   ${game.hintsUsed}`, W / 2, y + 250, 21, 'rgba(255,255,255,0.85)', 'center', 600);
+  const perfect = info.perfectBonus ? ` · Perfect +${info.perfectBonus}` : '';
+  text(ctx, `Time bonus +${info.timeBonus}${perfect} · Mistakes ${game.mistakes} · Hints ${game.hintsUsed}`, W / 2, y + 250, 20, info.perfectBonus ? '#ffd166' : 'rgba(255,255,255,0.85)', 'center', 700);
   text(ctx, `Score ${game.score}`, W / 2, y + 296, 32, '#7bf1a8', 'center', 900);
   button('next', W / 2 - 150, y + 336, 300, 64, `▶  ${SCENES[game.levelIndex + 1].name}`, { primary: true, size: 24 });
   button('title', W / 2 - 90, y + 412, 180, 40, 'Menu', { size: 18 });
@@ -384,12 +457,16 @@ function drawOver(now) {
 function drawWin() {
   const { y } = overlayPanel(700, 500);
   text(ctx, '🏆 Eagle Eyes!', W / 2, y + 72, 54, '#ffd166', 'center', 900);
-  text(ctx, 'All six scenes cleared — every twin told apart.', W / 2, y + 128, 23, '#ffffff', 'center', 700);
-  const grade = game.score >= 5200 ? 'S' : game.score >= 4300 ? 'A' : game.score >= 3400 ? 'B' : 'C';
+  text(ctx, `All eight scenes cleared on ${mode().label} — every twin told apart.`, W / 2, y + 128, 23, '#ffffff', 'center', 700);
+  const effective = game.score / mode().scoreMul;
+  const grade = effective >= 7800 ? 'S' : effective >= 6500 ? 'A' : effective >= 5100 ? 'B' : 'C';
   circle(ctx, W / 2, y + 222, 52, 'rgba(255,209,102,0.16)');
   ring(ctx, W / 2, y + 222, 52, '#ffd166', 4);
   text(ctx, grade, W / 2, y + 224, 62, '#ffd166', 'center', 900);
-  text(ctx, `Final score ${game.score}${game.score >= game.best ? ' · new best!' : ` · best ${game.best}`}`, W / 2, y + 314, 28, '#7bf1a8', 'center', 900);
+  text(ctx, `Final score ${game.score}${game.score >= game.best ? ' · new best!' : ` · best ${game.best}`}`, W / 2, y + 306, 28, '#7bf1a8', 'center', 900);
+  if (game.clearInfo && game.clearInfo.perfectBonus) {
+    text(ctx, `Final scene perfect clear   +${game.clearInfo.perfectBonus}`, W / 2, y + 334, 18, '#ffd166', 'center', 800);
+  }
   button('again', W / 2 - 170, y + 352, 340, 64, '▶  PLAY AGAIN', { primary: true, size: 26 });
   button('title', W / 2 - 90, y + 430, 180, 44, 'Menu', { size: 19 });
 }
@@ -401,6 +478,55 @@ function drawPaused() {
   button('resume', W / 2 - 140, y + 164, 280, 60, '▶  RESUME', { primary: true, size: 25 });
   button('restart', W / 2 - 140, y + 240, 280, 52, '↺ Restart level', { size: 21 });
   button('title', W / 2 - 140, y + 306, 280, 52, 'Menu', { size: 21 });
+}
+
+function drawMagnifier(now) {
+  if (!game.magnifier || game.mode !== 'play' || game.paused) return;
+  if (!game.hover || game.pointerType !== 'mouse') return;
+  const panels = [
+    { origin: LEFT, alt: new Set() },
+    { origin: RIGHT, alt: new Set(scene().diffs.map((d) => d.id)) },
+  ];
+  const hit = panels.find(({ origin }) => game.hover.x >= origin.x && game.hover.x <= origin.x + PANEL_W
+    && game.hover.y >= origin.y && game.hover.y <= origin.y + PANEL_H);
+  if (!hit) return;
+  const R = 92;
+  const zoom = 1.8;
+  const hx = game.hover.x;
+  const hy = game.hover.y;
+  const px = hx - hit.origin.x;
+  const py = hy - hit.origin.y;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 22;
+  circle(ctx, hx, hy, R, '#1b1440');
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(hx, hy, R, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.translate(hx, hy);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-px, -py);
+  scene().paint(ctx, hit.alt);
+  for (const d of scene().diffs) {
+    if (game.found.has(d.id)) {
+      ring(ctx, d.x, d.y, d.r + 6, '#2ee66b', 4);
+      ring(ctx, d.x, d.y, d.r + 6, 'rgba(255,255,255,0.85)', 1.4);
+    }
+  }
+  if (game.hintId && now < game.hintUntil) {
+    const d = scene().diffs.find((v) => v.id === game.hintId);
+    if (d) ring(ctx, d.x, d.y, d.r + 4, '#ffd166', 3.4);
+  }
+  ctx.restore();
+  ring(ctx, hx, hy, R, '#ffd166', 6);
+  ring(ctx, hx, hy, R - 5, 'rgba(255,255,255,0.9)', 2);
+  line(ctx, hx + R * 0.72, hy + R * 0.72, hx + R * 0.72 + 42, hy + R * 0.72 + 42, '#8a5a3b', 15);
+  line(ctx, hx + R * 0.72, hy + R * 0.72, hx + R * 0.72 + 42, hy + R * 0.72 + 42, '#c98d5a', 7);
+  fillRR(ctx, hx - 30, hy + R - 15, 60, 26, 13, 'rgba(18,14,46,0.85)');
+  text(ctx, '1.8×', hx, hy + R - 1, 16, '#ffd166', 'center', 900);
+  circle(ctx, hx, hy, 3, 'rgba(255,209,102,0.9)');
 }
 
 function drawEffects(dt, now) {
@@ -449,6 +575,10 @@ function frame(now) {
       game.timeLeft = 0;
       gameOver();
     }
+    if (game.combo > 0 && now > game.comboDeadline) {
+      game.combo = 0;
+      say('Combo faded — find the next one faster!', 2.2);
+    }
   }
   drawBackdrop(now);
   const alt = new Set(scene().diffs.map((d) => d.id));
@@ -461,6 +591,7 @@ function frame(now) {
   drawHud(now);
   drawBottomBar(now);
   drawEffects(dt, now);
+  drawMagnifier(now);
   if (game.mode === 'title') drawTitle(now);
   else if (game.mode === 'clear') drawClear();
   else if (game.mode === 'over') drawOver(now);
@@ -483,6 +614,11 @@ function toLogical(event) {
 
 canvas.addEventListener('pointermove', (event) => {
   game.hover = toLogical(event);
+  game.pointerType = event.pointerType || 'mouse';
+});
+
+canvas.addEventListener('pointerleave', () => {
+  game.hover = null;
 });
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -515,7 +651,7 @@ window.addEventListener('keydown', (event) => {
   else if (k === 'Enter' || k === ' ') {
     if (game.mode === 'title') startLevel(0, false);
     else if (game.mode === 'clear') startLevel(game.levelIndex + 1, true);
-    else if (game.mode === 'over') startLevel(game.levelIndex, true);
+    else if (game.mode === 'over') restartLevel();
     else if (game.mode === 'win') startLevel(0, false);
     else if (game.paused) game.paused = false;
     else {
@@ -529,11 +665,16 @@ window.addEventListener('keydown', (event) => {
       }
     }
   } else if (k === 'h' || k === 'H') useHint();
+  else if (k === 'z' || k === 'Z') {
+    game.magnifier = !game.magnifier;
+    localStorage.setItem('twinlight-zoom', game.magnifier ? 'on' : 'off');
+    say(game.magnifier ? 'Zoom lens on — hover a picture.' : 'Zoom lens off.', 2);
+  }
   else if (k === 'p' || k === 'P' || k === 'Escape') {
     if (game.mode === 'play') game.paused = !game.paused;
   } else if (k === 'm' || k === 'M') setMuted(!isMuted());
   else if (k === 'r' || k === 'R') {
-    if (game.mode === 'play' || game.mode === 'over') startLevel(game.levelIndex, true);
+    if (game.mode === 'play' || game.mode === 'over') restartLevel();
   }
   game.cursor.x = Math.max(LEFT.x, Math.min(RIGHT.x + PANEL_W, game.cursor.x));
   game.cursor.y = Math.max(LEFT.y, Math.min(LEFT.y + PANEL_H, game.cursor.y));
